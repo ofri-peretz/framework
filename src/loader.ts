@@ -3,6 +3,7 @@ import type {FSWatcher, WatchListener, WriteStream} from "node:fs";
 import {createReadStream, existsSync, statSync, watch} from "node:fs";
 import {open, readFile, rename, unlink} from "node:fs/promises";
 import {dirname, extname, join} from "node:path/posix";
+import {pipeline} from "node:stream";
 import {createGunzip} from "node:zlib";
 import {spawn} from "cross-spawn";
 import JSZip from "jszip";
@@ -541,7 +542,8 @@ class TarExtractor extends AbstractLoader {
     const archivePath = join(this.root, await this.preload(options, effects));
     const tar = extract();
     const input = createReadStream(archivePath);
-    (this.gunzip ? input.pipe(createGunzip()) : input).pipe(tar);
+    // pipeline, unlike pipe, destroys tar with any upstream error, so the loop below throws it
+    pipeline(this.gunzip ? [input, createGunzip(), tar] : [input, tar], () => {});
     for await (const entry of tar) {
       if (entry.header.name === this.inflatePath) {
         const pipe = entry.pipe(output);

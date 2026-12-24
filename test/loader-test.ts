@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import {mkdir, readFile, rm, stat, unlink, utimes, writeFile} from "node:fs/promises";
+import {mkdir, mkdtemp, readFile, rm, stat, unlink, utimes, writeFile} from "node:fs/promises";
 import os from "node:os";
 import {join} from "node:path/posix";
 import {sort} from "d3-array";
@@ -175,5 +175,18 @@ describe("LoaderResolver.getWatchPath(path)", () => {
   it("returns the path to a parameterized module", async () => {
     const loaders = new LoaderResolver({root: "test/input/params"});
     assert.deepStrictEqual(loaders.getWatchPath("prefix-test.js"), "test/input/params/prefix-[file].js");
+  });
+});
+
+describe("LoaderResolver.find(path) in a .tar.gz archive", () => {
+  it("rejects when the archive is not valid gzip", async () => {
+    const root = await mkdtemp(join(os.tmpdir(), "observable-loader-"));
+    try {
+      await writeFile(join(root, "broken.tar.gz"), "not gzip");
+      const loader = new LoaderResolver({root}).find("/broken/file.txt")!;
+      await assert.rejects(loader.load(undefined, noopEffects), /incorrect header check/);
+    } finally {
+      await rm(root, {recursive: true, force: true});
+    }
   });
 });
